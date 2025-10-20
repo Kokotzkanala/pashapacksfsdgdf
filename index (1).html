@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple ouo.io Shortener</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;max-width:900px;margin:32px auto;padding:16px;color:#111}
+    h1{font-size:1.4rem;margin-bottom:.25rem}
+    label{display:inline-flex;gap:.5rem;align-items:center}
+    input[type=text], textarea{width:100%;padding:.5rem;margin:.25rem 0;border:1px solid #ddd;border-radius:6px}
+    button{padding:.45rem .75rem;border-radius:8px;border:1px solid #bbb;background:#f6f6f6;cursor:pointer}
+    #results>div{margin:8px 0;padding:8px;border:1px dashed #e6e6e6;border-radius:8px;display:flex;gap:8px;align-items:center}
+    small{color:#666}
+    footer{margin-top:18px;color:#666;font-size:.9rem}
+  </style>
+</head>
+<body>
+  <h1>Simple ouo.io Shortener</h1>
+  <p><small>This page uses your provided <code>full-page-script.js</code> from ouo.io. It creates normal links on the page and then (re)injects the ouo script so those links are rewritten to ouo.io shortlinks.</small></p>
+
+  <form id="form">
+    <label for="url">URL to shorten</label>
+    <input id="url" type="text" placeholder="https://example.com/file.zip" autocomplete="url" />
+
+    <div style="margin:8px 0">
+      <label><input id="onlyDomains" type="checkbox" /> Only replace links for specific domains</label>
+    </div>
+
+    <textarea id="domainList" rows="2" placeholder="example.com, depositfiles.com" style="display:none"></textarea>
+
+    <div style="margin-top:8px">
+      <button type="submit">Create Short Link</button>
+    </div>
+  </form>
+
+  <section id="results" aria-live="polite"></section>
+
+  <script>
+    // === CONFIGURE YOUR TOKEN HERE ===
+    // Replace this token with your own if needed. This value comes from your paste.
+    const OUO_TOKEN = 'a2pfhfGV';
+
+    // Helper: (re)inject the ouo "full-page-script.js" after setting globals.
+    function injectOuoScript(options) {
+      // set global variables expected by the official script
+      window.ouo_token = OUO_TOKEN;
+
+      if (options && options.domains && options.domains.length) {
+        window.domains = options.domains;
+        delete window.exclude_domains;
+      } else if (options && options.exclude_domains && options.exclude_domains.length) {
+        window.exclude_domains = options.exclude_domains;
+        delete window.domains;
+      } else {
+        // no domains/exclude defined -> script will operate on all links (except internal exclusions in ouo script)
+        delete window.domains;
+        delete window.exclude_domains;
+      }
+
+      // Remove any previously injected full-page-script tags so re-inject runs freshly
+      document.querySelectorAll('script[src*="full-page-script.js"]').forEach(s=>s.remove());
+
+      // Add new script tag with cache-buster so it executes again
+      const s = document.createElement('script');
+      s.src = '//cdn.ouo.io/js/full-page-script.js?_=' + Date.now();
+      s.defer = true;
+      document.head.appendChild(s);
+    }
+
+    // UI behaviour
+    document.getElementById('onlyDomains').addEventListener('change', (ev) => {
+      document.getElementById('domainList').style.display = ev.target.checked ? 'block' : 'none';
+    });
+
+    document.getElementById('form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const url = document.getElementById('url').value.trim();
+      if (!url) return alert('Please enter a URL.');
+
+      let domains = null;
+      if (document.getElementById('onlyDomains').checked) {
+        const raw = document.getElementById('domainList').value;
+        domains = raw.split(',').map(s => s.trim().replace(/^https?:\/\//,'')).map(s=>s.split('/')[0]).filter(Boolean);
+        if (domains.length === 0) return alert('Please enter at least one domain (comma separated).');
+      }
+
+      // Create a normal anchor on the page pointing at the URL entered.
+      // The ouo full-page script will rewrite it to an ouo.io short link when (re)injected.
+      const a = document.createElement('a');
+      a.href = url;
+      a.textContent = url;
+      a.target = '_blank';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.textContent = 'Copy URL';
+      copyBtn.addEventListener('click', () => navigator.clipboard.writeText(a.href).then(()=>alert('Copied!')).catch(()=>alert('Copy failed')));
+
+      const wrapper = document.createElement('div');
+      wrapper.appendChild(a);
+      wrapper.appendChild(copyBtn);
+
+      const results = document.getElementById('results');
+      results.prepend(wrapper);
+
+      // Re-inject the ouo script with chosen options so the new anchor will be processed.
+      if (domains) injectOuoScript({domains});
+      else injectOuoScript({});
+
+      // clear input
+      document.getElementById('url').value = '';
+    });
+
+    // initial injection so any static links on the page will be processed
+    injectOuoScript({});
+  </script>
+
+  <footer>
+    <small>Notes: 1) The page uses your provided token variable (change <code>OUO_TOKEN</code> at the top). 2) If you need server-side API shortening (returning the short URL without relying on the page-rewrite script), I can prepare an example using the ouo.io API if you provide API details.</small>
+  </footer>
+</body>
+</html>
